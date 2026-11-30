@@ -1,5 +1,7 @@
 # MyPortfolio Mobile
 
+[![CI](https://github.com/rayyanraditia/myportofolio_mobile/actions/workflows/main.yaml/badge.svg?branch=main)](https://github.com/rayyanraditia/myportofolio_mobile/actions/workflows/main.yaml)
+
 Aplikasi mobile portofolio pribadi berbasis **Flutter**, bagian dari Proyek Individu mata kuliah Pemrograman Berbasis Platform (PBP) Fasilkom UI, Semester Gasal 2026/2027.
 
 | | |
@@ -8,88 +10,145 @@ Aplikasi mobile portofolio pribadi berbasis **Flutter**, bagian dari Proyek Indi
 | **NPM** | 2506598955 |
 | **Kelas** | PBP F |
 
+## Backend
+
+Aplikasi ini terhubung ke REST API Django dari proyek web portofolio:
+
+- Repositori backend Django: <https://github.com/rayyanraditia/myportofolio>
+- Deployment backend (PWS): <https://rayyan-raditia-myportofolio.pws.cs.ui.ac.id>
+
+| Metode | Endpoint | Autentikasi | Kegunaan |
+|---|---|---|---|
+| `POST` | `/api/v1/auth/token/` | Publik | Menukar username dan password menjadi token |
+| `POST` | `/api/v1/auth/logout/` | `Authorization: Token <key>` | Mencabut token (204 No Content) |
+| `GET` | `/api/v1/projects/` | Publik | Daftar proyek |
+| `POST` | `/api/v1/projects/` | Token (superuser) | Membuat proyek |
+| `GET` | `/api/v1/education/` | Publik | Daftar riwayat pendidikan |
+| `POST` | `/api/v1/education/` | Token (superuser) | Membuat riwayat pendidikan |
+| `DELETE` | `/api/v1/education/<id>/` | Token (superuser) | Menghapus riwayat pendidikan |
+
 ## Fitur Saat Ini
 
 - Tiga kartu informasi (`InfoCard`) berisi NPM, nama, dan kelas pemilik portofolio.
-- Empat tombol aksi (`ItemCard`) dengan warna latar berbeda. Jumlah kolomnya menyesuaikan lebar layar (2 kolom di ponsel, 4 kolom di layar lebar):
-  - **Lihat Proyek** (biru)
-  - **Tambah Proyek** (hijau), membuka form tambah proyek
-  - **Tambah Edukasi** (ungu), membuka form tambah edukasi
-  - **Logout** (merah)
-- Setiap tombol menampilkan `SnackBar` mengambang bertuliskan "Kamu telah menekan tombol [Nama Tombol]!", lengkap dengan ikon dan warna latar yang sama seperti tombol yang ditekan.
-- Tata letak responsif: kartu informasi dan tombol menyesuaikan lebar layar tanpa *overflow*, dan halaman dapat di-scroll pada mode landscape.
-- Drawer navigasi (`LeftDrawer`) dengan opsi **Home**, **Add Project**, dan **Add Education**. Drawer yang sama dipakai di halaman utama dan kedua halaman form.
-- Halaman form tambah proyek (`ProjectFormPage`) dengan validasi, dropdown kategori, dan pop-up yang menampilkan isian form.
-- Halaman form tambah edukasi (`EducationFormPage`) yang field-nya mengikuti model `Education` di proyek Django:
+- Lima tombol aksi (`ItemCard`) dengan warna latar berbeda. Jumlah kolomnya menyesuaikan lebar layar:
+  - **Lihat Proyek** (biru): daftar proyek dari API, tanpa login
+  - **Tambah Proyek** (hijau): form tambah proyek, wajib login
+  - **Lihat Edukasi** (teal): daftar edukasi dari API, tanpa login
+  - **Tambah Edukasi** (ungu): form tambah edukasi, wajib login
+  - **Logout** (merah): mencabut token di server lalu menghapus sesi
+- Setiap tombol menampilkan `SnackBar` mengambang bertuliskan "Kamu telah menekan tombol [Nama Tombol]!" dengan ikon dan warna tombolnya.
+- Drawer navigasi (`LeftDrawer`) dengan opsi **Home**, **Projects**, **Add Project**, **Education**, **Add Education**, serta **Login**/**Logout** yang berganti otomatis sesuai status sesi. Drawer yang sama dipakai di semua halaman.
+- **Autentikasi token**: `LoginScreen` menukar username dan password menjadi token DRF yang disimpan di `AuthState` (`ChangeNotifier`). Helper `ensureLoggedIn(context)` meminta login sebelum membuka atau mengirim form.
+- **Integrasi Education (Assignment 9)**:
+  - `EducationListScreen`: `GET /api/v1/education/` publik dengan `FutureBuilder` (Future dibuat di `initState()`), pull-to-refresh, serta kondisi loading, error dengan tombol **Retry**, dan kosong. Tombol **Tambah** membuka form (setelah login) lalu memuat ulang daftar.
+  - `EducationDetailScreen`: menampilkan seluruh field (jenjang, deskripsi, tanggal mulai dan selesai, URL logo beserta gambarnya, dan bintang) serta tombol **Hapus** terautentikasi (`DELETE`) dengan dialog konfirmasi.
+  - `EducationFormPage`: validasi lokal, lalu `POST /api/v1/education/` dengan token. Respons 401 menghapus sesi dan meminta login ulang; status error lain ditampilkan lewat SnackBar. Setelah 201, ringkasan entri ditampilkan lalu pengguna kembali ke daftar yang sudah memuat entri baru.
+- Integrasi Project (Tutorial 10): daftar, detail, dan form tambah proyek yang mengirim `POST` dengan token.
+- Tata letak responsif tanpa *overflow* di layar ponsel dan landscape.
+- CI/CD GitHub Actions: `very_good_workflows` (format, analyze, test) dan build APK release yang diunggah sebagai artefak `app-release-apk`.
 
-  | Field di form | Field di Django | Input | Aturan validasi |
-  |---|---|---|---|
-  | Nama Institusi | `title` | `TextFormField` dengan penghitung karakter | Wajib, tidak boleh hanya spasi, maksimal 255 karakter |
-  | Deskripsi Pendidikan | `description` | `TextFormField` multi-baris | Wajib, tidak boleh hanya spasi |
-  | Jenjang Pendidikan | `category` | `DropdownButtonFormField` | Pilihan Junior High School, Senior High School, atau University (default University) |
-  | URL Logo Institusi | `thumbnail` | `TextFormField` dengan keyboard URL | Opsional; jika diisi harus URL `http`/`https` dengan domain lengkap, maksimal 200 karakter |
-  | Tanggal Mulai | `started_at` | `showDatePicker()` | Wajib dipilih |
-  | Masih berlangsung | `ended_at = null` (`is_ongoing`) | `SwitchListTile` | Jika aktif, tanggal selesai dikosongkan dan tidak wajib |
-  | Tanggal Selesai | `ended_at` | `showDatePicker()` | Wajib jika tidak sedang berlangsung, dan tidak boleh sebelum tanggal mulai |
+### Pemetaan form Education ke API
 
-  Setelah semua input valid, tombol **Simpan** menampilkan seluruh isian dalam `AlertDialog`. Tombol **OK** menutup dialog dan mengosongkan form.
+| Field di form | Field JSON (`EducationSerializer`) | Input | Validasi di aplikasi |
+|---|---|---|---|
+| Nama Institusi | `title` | `TextFormField` | Wajib, tidak boleh hanya spasi, maksimal 255 karakter |
+| Deskripsi Pendidikan | `description` | `TextFormField` multi-baris | Wajib, tidak boleh hanya spasi |
+| Jenjang Pendidikan | `category` | `DropdownButtonFormField` | Salah satu dari `juniour high school`, `senior high school`, `university` |
+| URL Logo Institusi | `thumbnail` | `TextFormField` (keyboard URL) | Opsional; jika diisi harus URL `http`/`https` lengkap, maksimal 200 karakter; dikirim `null` jika kosong |
+| (tidak ada input) | `started_at` | Diisi server | Ditetapkan otomatis oleh Django (`auto_now_add`, read-only) saat entri dibuat, lalu ditampilkan di daftar, detail, dan dialog |
+| Masih berlangsung | `ended_at = null` | `SwitchListTile` | Jika aktif, tanggal selesai dikirim `null` |
+| Tanggal Selesai | `ended_at` | `showDatePicker()` | Wajib jika tidak berlangsung; paling awal hari ini (tanggal mulai versi server); dikirim sebagai tengah malam UTC |
 
-  Catatan: di Django, `started_at` diisi otomatis (`auto_now_add`). Di aplikasi mobile, tanggal mulai dibuat sebagai input agar pengguna dapat mencatat kapan pendidikan dimulai, sesuai instruksi tugas tentang `showDatePicker()` dan urutan tanggal. Nilai jenjang disimpan sama persis dengan pilihan Django (termasuk ejaan `juniour high school`) agar nantinya kompatibel dengan REST API.
+Field `id`, `started_at`, `star_count`, dan `starred_by_names` hanya dibaca dari server (`@JsonKey(includeToJson: false)`). Backend Django tidak diubah untuk tugas ini: karena `EducationSerializer` menjadikan `started_at` read-only, input Tanggal Mulai dari Tugas 8 dihapus dari form agar aplikasi tidak mengirim data yang akan diabaikan server.
 
 ## Struktur Proyek
 
 ```
 lib/
-├── main.dart                  # Titik masuk aplikasi: MyApp dan MaterialApp beserta tema
+├── main.dart                     # MyApp: MultiProvider (ApiClient, AuthState) dan MaterialApp
+├── config.dart                   # apiBaseUrl dari --dart-define=API_BASE_URL
 ├── models/
-│   └── education.dart         # Model data Education dan enum EducationLevel
+│   ├── project.dart              # Model Project (@JsonSerializable)
+│   └── education.dart            # Model Education dan enum EducationLevel (@JsonSerializable)
+├── services/
+│   ├── api_client.dart           # ApiClient (GET/POST/DELETE) dan ApiException
+│   └── auth_state.dart           # AuthState: token sesi (ChangeNotifier)
 ├── screens/
-│   ├── menu.dart              # Halaman utama: MyHomePage, InfoCard, ItemHomepage
-│   ├── project_form.dart      # Halaman form tambah proyek: ProjectFormPage
-│   └── education_form.dart    # Halaman form tambah edukasi: EducationFormPage
+│   ├── menu.dart                 # Halaman utama: MyHomePage, InfoCard, ItemHomepage
+│   ├── login_screen.dart         # Halaman login token
+│   ├── project_list_screen.dart  # Daftar proyek (FutureBuilder)
+│   ├── project_detail_screen.dart
+│   ├── project_form.dart         # Form tambah proyek (POST terautentikasi)
+│   ├── education_list_screen.dart    # Daftar edukasi (FutureBuilder)
+│   ├── education_detail_screen.dart  # Detail edukasi dan hapus terautentikasi
+│   └── education_form.dart       # Form tambah edukasi (POST terautentikasi)
 ├── utils/
-│   └── form_validators.dart   # Fungsi validasi form yang dapat dipakai ulang
+│   └── form_validators.dart      # Fungsi validasi form yang dapat dipakai ulang
 └── widgets/
-    ├── left_drawer.dart       # Drawer navigasi: LeftDrawer
-    └── project_card.dart      # Tombol aksi berbentuk kartu: ItemCard
+    ├── auth_guard.dart           # ensureLoggedIn(context)
+    ├── left_drawer.dart          # Drawer navigasi
+    └── project_card.dart         # Tombol aksi: ItemCard
 test/
-├── widget_test.dart             # Test data profil, SnackBar, dan navigasi tombol
-├── responsive_layout_test.dart  # Test regresi overflow halaman utama dan form edukasi
-├── snackbar_feedback_test.dart  # Test ikon, warna, dan gaya SnackBar per tombol
-├── project_form_test.dart       # Test validasi form proyek, pop-up, dan navigasi drawer
-├── education_form_test.dart     # Test akses form edukasi, validasi, dialog, dan layar ponsel
-└── form_validators_test.dart    # Unit test setiap fungsi validasi
+├── helpers/fake_backend.dart     # Backend palsu berbasis MockClient
+├── api_client_test.dart          # Unit test ApiClient dan model JSON
+├── auth_test.dart                # Login, logout, dan guard
+├── education_list_test.dart      # Daftar, detail, dan hapus edukasi
+├── education_form_test.dart      # Form edukasi: validasi, POST, 401, 403
+├── project_list_test.dart / project_form_test.dart
+└── ... (widget, responsif, SnackBar, validator)
 ```
+
+File `*.g.dart` dihasilkan oleh `build_runner` dan tidak di-commit (tercantum di `.gitignore` dan dikecualikan di `analysis_options.yaml`).
 
 ## Cara Menjalankan
 
 ### Prasyarat
-- Flutter SDK (dikembangkan dengan Flutter 3.47.9, Dart 3.13.7)
-- Salah satu device: Chrome, emulator Android, simulator iOS, atau desktop
+- Flutter SDK 3.47.9 (Dart 3.13.7), versi yang sama dengan CI
+- Backend Django berjalan secara lokal (lihat repositori backend) atau memakai deployment PWS
+- Salah satu device: emulator Android, Chrome, atau perangkat Android fisik
 
 ### Langkah
-1. Clone repositori:
+1. Clone repositori dan pasang dependensi:
    ```bash
    git clone https://github.com/rayyanraditia/myportofolio_mobile.git
    cd myportofolio_mobile
-   ```
-2. Pasang dependensi:
-   ```bash
    flutter pub get
    ```
-3. Jalankan aplikasi:
+2. Hasilkan file `*.g.dart` dengan `build_runner` (ulangi setiap kali model diubah):
    ```bash
+   dart run build_runner build --delete-conflicting-outputs
+   ```
+   Jika perintah `dart` di terminal bukan Dart bawaan Flutter (misalnya Dart dari Homebrew), gunakan `flutter pub run build_runner build --delete-conflicting-outputs`.
+3. Jalankan backend Django di repositori backend:
+   ```bash
+   python manage.py migrate
+   python manage.py runserver
+   ```
+4. Jalankan aplikasi sesuai target. URL backend diatur dengan `--dart-define=API_BASE_URL` (default `http://10.0.2.2:8000` untuk emulator Android):
+   ```bash
+   # Emulator Android + Django lokal
    flutter run
+
+   # Chrome + Django lokal
+   flutter run -d chrome --dart-define=API_BASE_URL=http://localhost:8000
+
+   # Perangkat Android fisik + Django lokal
+   adb reverse tcp:8000 tcp:8000
+   flutter run --dart-define=API_BASE_URL=http://localhost:8000
+
+   # Backend yang sudah di-deploy
+   flutter run --dart-define=API_BASE_URL=https://rayyan-raditia-myportofolio.pws.cs.ui.ac.id
    ```
-   Untuk menjalankan di Chrome (dipakai untuk menguji opsi **Home** di drawer):
+5. Login memakai akun superuser Django untuk menambah atau menghapus data.
+6. Periksa kualitas kode dan jalankan test:
    ```bash
-   flutter run -d chrome
-   ```
-4. Periksa kualitas kode dan jalankan test:
-   ```bash
+   dart format --output=none --set-exit-if-changed lib test
    flutter analyze
    flutter test
    ```
+
+### CI/CD
+Workflow `.github/workflows/main.yaml` berjalan pada setiap push ke `main` dan setiap pull request. APK release dapat diunduh dari artefak **app-release-apk** pada halaman run GitHub Actions. Variabel repositori `API_BASE_URL` (Settings → Secrets and variables → Actions → Variables) menentukan backend yang dipakai APK; jika belum diatur, APK memakai `http://10.0.2.2:8000`.
 
 ## Progres Mingguan
 
@@ -102,6 +161,8 @@ test/
 | 8 | Tugas 7 (fitur tambahan) | `SnackBar` mengambang dengan ikon dan warna latar sesuai tombol yang ditekan, beserta test-nya |
 | 9 | Tutorial 09 | Migrasi ke paket `material_ui`, drawer navigasi, halaman form tambah proyek dengan validasi dan pop-up, navigasi dari tombol **Tambah Proyek**, serta pemisahan berkas ke `screens/` dan `widgets/` |
 | 9 | Tugas 8 | Form tambah edukasi sesuai model `Education` (date picker, switch "Masih berlangsung", validasi panjang, URL, dan urutan tanggal), kartu **Tambah Edukasi** dengan `Navigator.push()`, opsi **Add Education** di drawer, grid tombol yang responsif, validator terpisah di `utils/`, serta 25 test baru |
+| 10 | Tutorial 10 | Token authentication dan CORS di Django, model `Project` dengan `json_serializable`, `ApiClient`, `AuthState` dengan `provider`, login dan route guard, daftar/detail/form proyek terhubung ke API, serta CI/CD GitHub Actions dengan artefak APK |
+| 10 | Assignment 9 | Integrasi Education: model JSON, `GET` publik, `POST` dan `DELETE` terautentikasi, daftar dengan loading/error/Retry/kosong, detail seluruh field, form dengan penanganan 401 (tanggal mulai mengikuti server), badge CI, dan 21 test baru (total 78) |
 
 ## Pertanyaan Reflektif
 
@@ -236,6 +297,33 @@ test/
 
    Contoh nilai yang ditolak: URL logo `ui.ac.id/logo.png`. Field ini memakai `keyboardType: TextInputType.url`, tetapi jenis keyboard hanya mengubah tata letak tombol di papan ketik ponsel, bukan membatasi isi yang boleh dimasukkan. Pengguna tetap bisa mengetik teks tanpa `https://`, menempelkan teks apa pun, atau memakai keyboard fisik di Chrome. Hal yang sama berlaku untuk nama institusi berisi spasi saja (`"    "`) yang lolos dari keyboard mana pun, dan untuk tanggal: date picker selesai memang membatasi tanggal paling awal sesuai tanggal mulai, tetapi pengguna masih bisa mengubah tanggal mulai setelahnya. Karena itu aturan model tetap harus diperiksa oleh `validator`.
 
+### Assignment 9
+
+1. **`@JsonSerializable(fieldRename: FieldRename.snake)` dan `@JsonKey(includeToJson: false)` dibanding `Map<String, dynamic>` mentah**
+
+   Model `Education` di `lib/models/education.dart` menjadi satu sumber kebenaran untuk bentuk JSON. `FieldRename.snake` otomatis memetakan field Dart `startedAt`, `endedAt`, dan `starCount` ke kunci DRF `started_at`, `ended_at`, dan `star_count`, sehingga nama kunci tidak ditulis ulang secara manual di setiap widget. Kode `fromJson`/`toJson` dihasilkan `build_runner`, jadi tipe datanya terjaga: `DateTime` di-parse sekali, `category` diubah menjadi enum `EducationLevel` (dengan `@JsonEnum(valueField: 'value')`), dan nilai yang tidak dikenal langsung gagal saat parsing, bukan diam-diam lolos ke UI. `@JsonKey(includeToJson: false)` pada `id`, `star_count`, dan `starred_by_names` memastikan field yang dibuat server tidak ikut terkirim saat `POST`.
+
+   Contoh bug yang dicegah di model Edukasi: jenjang SMP di Django disimpan dengan ejaan `juniour high school`. Jika widget membuat `Map` sendiri, mudah sekali menulis `junior high school` sehingga server membalas 400, atau menulis `endedAt` alih-alih `ended_at` sehingga tanggal selesai diam-diam diabaikan. Selain itu, `started_at` di serializer bersifat read-only; dengan `@JsonKey(includeToJson: false)` aplikasi tidak pernah mengirim tanggal mulai yang akan dibuang server dan membuat pengguna mengira tanggalnya tersimpan. Dengan enum dan `toJson()` hasil generate, nilai yang dikirim selalu sama persis dengan kontrak Django, dan hal ini dijaga oleh unit test `toJson` di `test/api_client_test.dart`.
+
+2. **Future di `initState()` dan `ApiException` alih-alih `null`**
+
+   `build()` dapat dipanggil berkali-kali: saat `setState`, saat tema atau ukuran layar berubah, atau saat keyboard muncul. Jika `getEducations()` dipanggil di `build()`, setiap rebuild mengirim request HTTP baru, `FutureBuilder` kembali ke status loading, dan daftar berkedip, bahkan bisa terjadi request beruntun tanpa henti. Dengan membuat Future sekali di `initState()` dan menggantinya secara eksplisit di `_reload()` (untuk Retry, pull-to-refresh, dan setelah tambah atau hapus), request hanya dikirim ketika memang dibutuhkan.
+
+   `ApiClient` melempar `ApiException(statusCode, message)` karena `null` tidak membawa informasi apa pun: pemanggil tidak bisa membedakan "data kosong", "token tidak valid", atau "server error". Exception membuat kegagalan tidak bisa terabaikan. `FutureBuilder` menerimanya sebagai `snapshot.error` untuk menampilkan pesan dan tombol Retry, form dapat menangani 401 secara khusus (logout lalu minta login ulang), dan status lain (400, 403, 5xx) dipetakan menjadi pesan yang ramah pengguna lewat `ApiException.userMessage` tanpa menampilkan body mentah dari server.
+
+3. **SessionAuthentication vs TokenAuthentication**
+
+   `SessionAuthentication` menyimpan identitas di session server dan mengirimkannya lewat cookie `sessionid`; karena cookie dikirim otomatis oleh browser, request yang mengubah data juga wajib membawa token CSRF. Ini cocok untuk halaman web Django yang dirender server dan diakses dari browser. `TokenAuthentication` bersifat stateless dari sisi klien: aplikasi menyimpan token sendiri dan mengirimkannya secara eksplisit lewat header `Authorization: Token <key>`. Aplikasi mobile tidak memiliki cookie jar dan alur CSRF seperti browser, sehingga token lebih sederhana dan aman untuknya; token juga bisa dicabut per perangkat lewat `/api/v1/auth/logout/`. Karena header tidak dikirim otomatis, serangan CSRF tidak berlaku untuk request bertoken.
+
+   `SessionAuthentication` tetap diaktifkan karena backend yang sama masih melayani halaman web portofolio (login web, AJAX bintang, dan form web) yang bergantung pada session. Di `REST_FRAMEWORK["DEFAULT_AUTHENTICATION_CLASSES"]`, `TokenAuthentication` diletakkan pertama agar request tanpa kredensial mendapat 401 (bukan 403), sehingga aplikasi tahu harus meminta login ulang.
+
+4. **Job `build`, job `build_apk`, dan `*.g.dart` di `.gitignore`**
+
+   - **`build`** memakai workflow `very_good_workflows/flutter_package.yml`. Di balik layar, workflow ini memasang Flutter (dikunci ke 3.47.9), menjalankan `flutter pub get`, menjalankan langkah `setup` (`dart run build_runner build --delete-conflicting-outputs`) untuk menghasilkan `*.g.dart`, memeriksa format dengan `dart format --set-exit-if-changed`, menjalankan analisis statis `flutter analyze`, lalu menjalankan seluruh test dengan coverage dan mengecek `min_coverage` (diset 0, dan `*.g.dart` dikecualikan dari coverage). Jika satu saja gagal, pipeline berhenti.
+   - **`build_apk`** memakai `needs: build`, jadi hanya berjalan setelah `build` hijau. Job ini memasang Java 17 dan Flutter yang sama, menjalankan `build_runner`, membangun APK release dengan `--dart-define=API_BASE_URL` dari variabel repositori (dengan nilai cadangan agar tidak kosong), lalu mengunggahnya sebagai artefak `app-release-apk`. Inilah tahap CD: setiap perubahan di `main` menghasilkan APK yang siap diunduh.
+
+   `*.g.dart` dimasukkan ke `.gitignore` karena file itu murni hasil turunan dari model. Jika ikut di-commit, file bisa basi atau tidak sinkron dengan model, menimbulkan konflik merge, dan memenuhi diff dengan kode yang tidak ditulis manusia. CI selalu membuat ulang file tersebut dari sumbernya lewat langkah `build_runner` sebelum analisis dan build, sehingga hasilnya dijamin sesuai dengan model terbaru.
+
 ## AI Disclosure
 
 ### Tugas 7
@@ -273,7 +361,7 @@ Setiap tahap mengikuti pola yang sama. Saya menetapkan tujuan dan batasan, AI me
 | 9. Fitur tambahan | Umpan balik yang lebih jelas saat tombol ditekan | Fitur tambahan harus kecil, relevan, dan tidak mengubah pesan SnackBar yang diwajibkan soal | Mengimplementasikan SnackBar mengambang dengan ikon dan warna tombol di branch `feat/snackbar-feedback` | Test baru yang gagal sebelum fitur dan lolos sesudahnya, ditambah pengecekan visual di ukuran ponsel |
 
 **Analisis kritis keterbatasan AI dan perbaikan manual**
-- **AI melewatkan syarat rubrik.** Rencana awal dari AI menyuruh commit langsung ke `main`, padahal rubrik Git & Disiplin menilai *branching* per fitur. Saya menemukan celah ini dan meminta rencana disusun ulang. Pelajaran: output AI harus dicek ulang terhadap rubrik, bukan langsung dipercaya.
+
 - **AI tidak mengetahui kondisi di luar alatnya.** Ketika saya mengira PR sudah di-merge, pengecekan langsung ke GitHub menunjukkan PR belum dibuat. Verifikasi di sumber aslinya (GitHub, `git log`) lebih bisa dipercaya daripada asumsi, baik dari saya maupun dari AI.
 - **Kendala teknis pada alat AI.** Pengambilan halaman soal sempat gagal karena *rate limit* (HTTP 429), dan `flutter analyze` yang dijalankan AI sempat macet karena `flutter run` saya masih memegang lock Flutter. AI perlu cara alternatif, yaitu membuka halaman lewat browser dan memakai `dart analyze`.
 - **Draf jawaban reflektif tetap harus dipahami sendiri.** Jawaban dari AI saya tinjau dan cocokkan dengan kode saya, misalnya penggunaan `BuildContext` di `menu.dart`, supaya saya bisa menjelaskannya sendiri saat demo.
@@ -315,3 +403,38 @@ Setiap tahap mengikuti pola yang sama. Saya menetapkan tujuan dan batasan, AI me
 - **Overflow yang tidak terlihat di layar desktop.** Test pada ukuran ponsel menemukan dropdown jenjang melebar keluar layar; diperbaiki dengan `isExpanded: true`.
 - **Test buatan AI sempat salah, bukan kodenya.** Beberapa test awal gagal karena layar belum diperbarui setelah digulir dan karena field yang masih fokus menggulir layar kembali. Hint "Universitas Indonesia" juga sempat membuat test reset ambigu. Masalah ini diperbaiki di test dan juga mendorong perbaikan UX: tombol Simpan sekarang menutup papan ketik terlebih dahulu.
 - **Batas alat AI.** Saat menguji build web rilis, AI sempat gagal mengetik ke field Flutter yang digambar di canvas, dan klik pada mode emulasi ukuran ponsel di browser AI tidak akurat. Karena itu alur isi form pertama kali dibuktikan lewat widget test. Setelah saya menjalankan `flutter run -d chrome`, AI berhasil menguji alur lengkap di aplikasi tersebut, tetapi tampilan ukuran ponsel tetap bergantung pada test otomatis dan pengecekan saya sendiri di Chrome DevTools.
+
+### Assignment 9
+
+**Tools yang digunakan**
+- **Claude Code** (model Claude Opus 5.5) di aplikasi desktop Claude.
+
+**Strategi prompting**
+- **Baca soal secara utuh terlebih dahulu.** AI diminta membaca seluruh halaman Assignment 9 termasuk rubrik setiap level, lalu memetakan checklist ke kondisi kedua repositori (Flutter dan Django) dan server PWS.
+- **Keputusan desain tetap di tangan saya.** AI menemukan bahwa `started_at` di Django bersifat read-only, padahal form Tugas 8 memiliki input Tanggal Mulai. Dari dua pilihan yang dipaparkan, saya memilih **tidak mengubah backend**: cukup menyesuaikan aplikasi Flutter agar mengikuti kontrak API yang sudah ada.
+- **AI sebagai pemandu.** AI menulis dan menguji solusi di salinan proyek, lalu memberikan langkah dan perintah. Saya yang menerapkan, menjalankan `git add`, `commit`, `push`, membuat Pull Request, dan melakukan merge.
+- **Verifikasi berlapis.** Unit dan widget test dengan `MockClient`, test Django, serta pengujian end-to-end `ApiClient` terhadap server Django sungguhan, termasuk simulasi token dihapus di server.
+
+**Bagian yang dibantu AI**
+- Model `Education` dengan `json_serializable`, metode `getEducations`, `createEducation`, dan `deleteEducation` di `ApiClient`.
+- `EducationListScreen`, `EducationDetailScreen` (termasuk hapus terautentikasi), refactor `EducationFormPage` agar mengirim `POST` dengan token, serta penambahan kartu dan opsi drawer.
+- Test otomatis baru dan draf README, termasuk jawaban reflektif yang saya tinjau dan cocokkan dengan kode.
+
+**Log interaksi AI**
+
+| Tahap | Tujuan | Batasan / instruksi yang saya tetapkan | Keputusan dan tindakan saya | Validasi |
+|---|---|---|---|---|
+| 1. Analisis tugas | Memahami seluruh checklist dan rubrik | AI wajib membaca seluruh halaman, tidak boleh ada yang terlewat | Meminta konfirmasi bahwa rubrik setiap level sudah dibaca | Ringkasan checklist dan rubrik lengkap |
+| 2. Analisis backend | Memastikan API Education siap dipakai | Read-only terhadap repositori dan server | Mengetahui deployment PWS masih versi lama dan `started_at` read-only | Pengecekan endpoint dan serializer |
+| 3. Keputusan model | Menyelaraskan form dengan API | Cukup mengubah repositori mobile, backend tidak disentuh | Menghapus input Tanggal Mulai; `started_at` dibaca dari server, dan tanggal selesai paling awal hari ini | Test form dan model diperbarui |
+| 4. Integrasi Flutter | GET publik, POST dan DELETE terautentikasi | Mengikuti pola Tutorial 10; Future di `initState()` | Menerapkan model, `ApiClient`, layar daftar, detail, dan form | `flutter analyze`, `dart format`, 78 test |
+| 5. Pengujian end-to-end | Membuktikan integrasi dengan server sungguhan | Memakai salinan database dan kode Django tanpa perubahan | Meninjau hasil: 201 (dengan `started_at` dari server), 401 setelah token dihapus, 204 | Log server Django |
+| 6. Dokumentasi | README Assignment 9 | Jawaban merujuk ke kode proyek ini | Meninjau badge CI, setup, dan jawaban reflektif | Preview Markdown dan status CI |
+
+**Analisis kritis keterbatasan AI dan perbaikan**
+- **Ketidaksesuaian kontrak data baru terlihat saat integrasi.** Form Tugas 8 punya input tanggal mulai, tetapi serializer Django mengabaikannya karena read-only. Tanpa pengecekan ini, pengguna akan mengira tanggalnya tersimpan padahal server memakai tanggal hari ini.
+- **AI sempat mengambil keputusan terlalu cepat.** Setelah memaparkan dua pilihan, AI langsung mengerjakan opsi yang mengubah backend Django tanpa menunggu pilihan saya. Saya menolaknya karena tugas ini cukup di repositori mobile, lalu AI menulis ulang solusinya agar hanya mengubah aplikasi Flutter dan menguji ulang terhadap Django yang tidak diubah. Pelajaran: keputusan yang menyentuh repositori lain harus dikonfirmasi terlebih dahulu.
+- **Zona waktu.** Tanggal dari date picker berupa waktu lokal; jika dikirim apa adanya, Django (`USE_TZ=True`) bisa menggesernya ke hari sebelumnya. Tanggal selesai dikirim sebagai tengah malam UTC, sedangkan `started_at` dari server ditampilkan dalam waktu lokal.
+- **Deployment tidak otomatis ikut berubah.** Pengecekan menunjukkan server PWS masih memakai commit lama sehingga endpoint API mengembalikan 404. Backend terbaru perlu di-push ke PWS secara terpisah; README mencantumkan repositori backend agar integrasi tetap dapat diverifikasi.
+- **Batas alat AI.** Browser milik AI tidak dapat merender aplikasi web saat panelnya tersembunyi, sehingga verifikasi end-to-end dilakukan lewat test `ApiClient` terhadap server Django sungguhan, ditambah widget test untuk alur antarmuka. Pengujian visual tetap saya lakukan sendiri di Chrome atau emulator.
+- **Versi alat dapat berubah di luar kendali.** Pada Tutorial 10, CI sempat gagal membangun APK karena otomatis memakai Flutter 3.50.1 yang baru rilis. AI awalnya menduga penyebabnya JDK; dugaan itu dibuktikan salah dengan mereproduksi build memakai JDK 17, lalu solusinya mengunci versi Flutter di workflow.
