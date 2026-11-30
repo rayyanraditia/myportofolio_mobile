@@ -297,7 +297,7 @@ Workflow `.github/workflows/main.yaml` berjalan pada setiap push ke `main` dan s
 
    Contoh nilai yang ditolak: URL logo `ui.ac.id/logo.png`. Field ini memakai `keyboardType: TextInputType.url`, tetapi jenis keyboard hanya mengubah tata letak tombol di papan ketik ponsel, bukan membatasi isi yang boleh dimasukkan. Pengguna tetap bisa mengetik teks tanpa `https://`, menempelkan teks apa pun, atau memakai keyboard fisik di Chrome. Hal yang sama berlaku untuk nama institusi berisi spasi saja (`"    "`) yang lolos dari keyboard mana pun, dan untuk tanggal: date picker selesai memang membatasi tanggal paling awal sesuai tanggal mulai, tetapi pengguna masih bisa mengubah tanggal mulai setelahnya. Karena itu aturan model tetap harus diperiksa oleh `validator`.
 
-### Assignment 9
+### Tugas 9
 
 1. **`@JsonSerializable(fieldRename: FieldRename.snake)` dan `@JsonKey(includeToJson: false)` dibanding `Map<String, dynamic>` mentah**
 
@@ -404,7 +404,7 @@ Setiap tahap mengikuti pola yang sama. Saya menetapkan tujuan dan batasan, AI me
 - **Test buatan AI sempat salah, bukan kodenya.** Beberapa test awal gagal karena layar belum diperbarui setelah digulir dan karena field yang masih fokus menggulir layar kembali. Hint "Universitas Indonesia" juga sempat membuat test reset ambigu. Masalah ini diperbaiki di test dan juga mendorong perbaikan UX: tombol Simpan sekarang menutup papan ketik terlebih dahulu.
 - **Batas alat AI.** Saat menguji build web rilis, AI sempat gagal mengetik ke field Flutter yang digambar di canvas, dan klik pada mode emulasi ukuran ponsel di browser AI tidak akurat. Karena itu alur isi form pertama kali dibuktikan lewat widget test. Setelah saya menjalankan `flutter run -d chrome`, AI berhasil menguji alur lengkap di aplikasi tersebut, tetapi tampilan ukuran ponsel tetap bergantung pada test otomatis dan pengecekan saya sendiri di Chrome DevTools.
 
-### Assignment 9
+### Tugas 9
 
 **Tools yang digunakan**
 - **Claude Code** (model Claude Opus 5.5) di aplikasi desktop Claude.
