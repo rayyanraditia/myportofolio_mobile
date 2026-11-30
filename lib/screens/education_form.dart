@@ -1,17 +1,28 @@
+import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:myportofolio_mobile/models/education.dart';
+import 'package:myportofolio_mobile/screens/education_list_screen.dart';
+import 'package:myportofolio_mobile/services/api_client.dart';
+import 'package:myportofolio_mobile/services/auth_state.dart';
 import 'package:myportofolio_mobile/utils/form_validators.dart';
+import 'package:myportofolio_mobile/widgets/auth_guard.dart';
 import 'package:myportofolio_mobile/widgets/left_drawer.dart';
+import 'package:provider/provider.dart';
 
 /// Halaman formulir untuk menambahkan riwayat pendidikan (Edukasi).
 ///
-/// Field-nya mengikuti model `Education` di proyek Django. Halaman ini
+/// Field-nya mengikuti `EducationSerializer` di proyek Django. Halaman ini
 /// bersifat [StatefulWidget] karena menyimpan isian, tanggal yang dipilih,
 /// dan status "Masih berlangsung" yang berubah selama pengguna mengisi form.
-/// Data belum dikirim ke server; setelah lolos validasi, ringkasan isian
-/// ditampilkan dalam [AlertDialog].
+/// Setelah lolos validasi, data dikirim ke `POST /api/v1/education/` dengan
+/// token dari [AuthState], lalu ringkasan entri yang tersimpan ditampilkan.
 class EducationFormPage extends StatefulWidget {
-  const EducationFormPage({super.key});
+  const EducationFormPage({super.key, this.popOnSave = false});
+
+  /// Jika `true` (form dibuka dari [EducationListScreen]), halaman ditutup
+  /// dengan hasil `true` setelah tersimpan agar daftar dimuat ulang. Jika
+  /// `false`, form diganti dengan [EducationListScreen] yang memuat data baru.
+  final bool popOnSave;
 
   @override
   State<EducationFormPage> createState() => _EducationFormPageState();
@@ -25,12 +36,10 @@ class _EducationFormPageState extends State<EducationFormPage> {
   final _descriptionController = TextEditingController();
   final _logoUrlController = TextEditingController();
 
-  /// Menampilkan tanggal terpilih di field tanggal (yang bersifat read-only).
-  final _startDateController = TextEditingController();
+  /// Menampilkan tanggal selesai terpilih (field tanggal bersifat read-only).
   final _endDateController = TextEditingController();
 
   EducationLevel _level = EducationLevel.university; // default seperti Django
-  DateTime? _startedAt;
   DateTime? _endedAt;
   bool _isOngoing = false;
 
@@ -38,47 +47,35 @@ class _EducationFormPageState extends State<EducationFormPage> {
   /// sehingga pengguna tidak langsung melihat pesan error saat form kosong.
   AutovalidateMode _autovalidateMode = AutovalidateMode.disabled;
 
-  /// Dinaikkan setiap form direset agar dropdown dan switch dibuat ulang
-  /// dengan nilai awalnya.
-  int _resetCount = 0;
+  /// `true` selama request POST berjalan, untuk mencegah kiriman ganda.
+  bool _isSubmitting = false;
 
-  static final DateTime _firstDate = DateTime(1990);
   static final DateTime _lastDate = DateTime(2100);
+
+  /// Tanggal mulai yang akan dicatat server, yaitu hari ini. Django mengisi
+  /// `started_at` secara otomatis (`auto_now_add`) saat entri dibuat.
+  DateTime get _today => DateUtils.dateOnly(DateTime.now());
 
   @override
   void dispose() {
     _institutionController.dispose();
     _descriptionController.dispose();
     _logoUrlController.dispose();
-    _startDateController.dispose();
     _endDateController.dispose();
     super.dispose();
   }
 
-  /// Membuka [showDatePicker] untuk memilih tanggal mulai.
-  Future<void> _pickStartDate() async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _startedAt ?? DateTime.now(),
-      firstDate: _firstDate,
-      lastDate: _lastDate,
-      helpText: 'Pilih tanggal mulai',
-    );
-    if (picked == null) return;
-    setState(() {
-      _startedAt = picked;
-      _startDateController.text = formatDate(picked);
-    });
-  }
-
   /// Membuka [showDatePicker] untuk memilih tanggal selesai.
   ///
-  /// Tanggal paling awal yang dapat dipilih adalah tanggal mulai, sehingga
-  /// urutan tanggal yang salah dicegah sejak di date picker. Validator tetap
-  /// memeriksa urutan karena tanggal mulai bisa diubah setelahnya.
+  /// Tanggal paling awal yang dapat dipilih adalah hari ini, karena server
+  /// mencatat tanggal mulai sebagai tanggal entri dibuat. Validator tetap
+  /// memeriksa urutan tanggal sebagai pengaman tambahan.
   Future<void> _pickEndDate() async {
-    final firstDate = _startedAt ?? _firstDate;
-    var initialDate = _endedAt ?? _startedAt ?? DateTime.now();
+    final firstDate = _today;
+    final ended = _endedAt;
+    var initialDate = ended == null
+        ? firstDate
+        : DateTime(ended.year, ended.month, ended.day);
     if (initialDate.isBefore(firstDate)) initialDate = firstDate;
 
     final picked = await showDatePicker(
@@ -90,7 +87,9 @@ class _EducationFormPageState extends State<EducationFormPage> {
     );
     if (picked == null) return;
     setState(() {
-      _endedAt = picked;
+      // Disimpan sebagai tengah malam UTC agar tanggal yang terkirim ke
+      // Django (USE_TZ=True) tidak bergeser karena zona waktu perangkat.
+      _endedAt = DateTime.utc(picked.year, picked.month, picked.day);
       _endDateController.text = formatDate(picked);
     });
   }
@@ -107,8 +106,14 @@ class _EducationFormPageState extends State<EducationFormPage> {
     });
   }
 
+  void _showSnackBar(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
   /// Dipanggil saat tombol Simpan ditekan.
-  void _submit() {
+  Future<void> _submit() async {
     // Tutup papan ketik agar pesan error atau dialog terlihat utuh.
     FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) {
@@ -118,18 +123,56 @@ class _EducationFormPageState extends State<EducationFormPage> {
       return;
     }
 
+    // Pastikan pengguna sudah login; jika belum, buka LoginScreen.
+    if (!await ensureLoggedIn(context)) return;
+    if (!mounted) return;
+    final token = context.read<AuthState>().token;
+    if (token == null) return;
+
     final logoUrl = _logoUrlController.text.trim();
     final education = Education(
-      institution: _institutionController.text.trim(),
+      title: _institutionController.text.trim(),
       description: _descriptionController.text.trim(),
-      level: _level,
-      logoUrl: logoUrl.isEmpty ? null : logoUrl,
-      startedAt: _startedAt!,
+      category: _level,
+      thumbnail: logoUrl.isEmpty ? null : logoUrl,
       endedAt: _isOngoing ? null : _endedAt,
     );
 
-    showDialog(
+    setState(() => _isSubmitting = true);
+    try {
+      final created = await context.read<ApiClient>().createEducation(
+        education,
+        token: token,
+      );
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      _showCreatedDialog(created);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      if (error.statusCode == 401) {
+        // Token sudah tidak berlaku: hapus sesi lalu minta login ulang.
+        await context.read<AuthState>().logout();
+        if (!mounted) return;
+        _showSnackBar(
+          'Sesi berakhir, silakan login kembali lalu simpan ulang.',
+        );
+        await ensureLoggedIn(context);
+      } else {
+        _showSnackBar('Gagal menyimpan edukasi: ${error.userMessage}');
+      }
+    } on http.ClientException {
+      if (mounted) _showSnackBar('Tidak dapat terhubung ke server.');
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  /// Menampilkan ringkasan entri yang tersimpan (respons 201 dari server),
+  /// lalu kembali ke daftar edukasi agar entri baru langsung terlihat.
+  void _showCreatedDialog(Education education) {
+    showDialog<void>(
       context: context,
+      barrierDismissible: false,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Edukasi berhasil ditambahkan!'),
         content: SingleChildScrollView(
@@ -137,11 +180,16 @@ class _EducationFormPageState extends State<EducationFormPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              _SummaryRow('Nama Institusi', education.institution),
+              _SummaryRow('Nama Institusi', education.title),
               _SummaryRow('Deskripsi', education.description),
-              _SummaryRow('Jenjang', education.level.label),
-              _SummaryRow('URL Logo', education.logoUrl ?? '-'),
-              _SummaryRow('Tanggal Mulai', formatDate(education.startedAt)),
+              _SummaryRow('Jenjang', education.category.label),
+              _SummaryRow('URL Logo', education.thumbnail ?? '-'),
+              _SummaryRow(
+                'Tanggal Mulai',
+                education.startedAt == null
+                    ? '-'
+                    : formatDate(education.startedAt!.toLocal()),
+              ),
               _SummaryRow(
                 'Tanggal Selesai',
                 education.isOngoing
@@ -155,31 +203,25 @@ class _EducationFormPageState extends State<EducationFormPage> {
           TextButton(
             onPressed: () {
               Navigator.pop(dialogContext);
-              _resetForm();
+              _goToList();
             },
-            child: const Text('OK'),
+            child: const Text('Lihat Daftar'),
           ),
         ],
       ),
     );
   }
 
-  /// Mengosongkan seluruh field dan mengembalikan nilai default.
-  void _resetForm() {
-    _formKey.currentState!.reset();
-    _institutionController.clear();
-    _descriptionController.clear();
-    _logoUrlController.clear();
-    _startDateController.clear();
-    _endDateController.clear();
-    setState(() {
-      _level = EducationLevel.university;
-      _startedAt = null;
-      _endedAt = null;
-      _isOngoing = false;
-      _autovalidateMode = AutovalidateMode.disabled;
-      _resetCount++;
-    });
+  /// Kembali ke daftar edukasi yang dimuat ulang dari server.
+  void _goToList() {
+    if (widget.popOnSave) {
+      Navigator.pop(context, true);
+    } else {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (context) => const EducationListScreen()),
+      );
+    }
   }
 
   /// Dekorasi seragam untuk semua field agar tampilan form konsisten.
@@ -226,7 +268,9 @@ class _EducationFormPageState extends State<EducationFormPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Lengkapi riwayat pendidikanmu. Kolom bertanda * wajib diisi.',
+                'Lengkapi riwayat pendidikanmu. Kolom bertanda * wajib diisi. '
+                'Tanggal mulai dicatat otomatis oleh server saat data '
+                'disimpan.',
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
               const SizedBox(height: 16.0),
@@ -268,7 +312,6 @@ class _EducationFormPageState extends State<EducationFormPage> {
 
               // === Jenjang (category dengan pilihan tetap) ===
               DropdownButtonFormField<EducationLevel>(
-                key: ValueKey('level-$_resetCount'),
                 initialValue: _level,
                 // isExpanded membuat teks pilihan menyesuaikan lebar field
                 // sehingga tidak overflow di layar sempit.
@@ -305,24 +348,8 @@ class _EducationFormPageState extends State<EducationFormPage> {
               ),
               const SizedBox(height: 16.0),
 
-              // === Tanggal Mulai (started_at) ===
-              TextFormField(
-                controller: _startDateController,
-                readOnly: true,
-                onTap: _pickStartDate,
-                decoration: _decoration(
-                  'Tanggal Mulai *',
-                  hint: 'Pilih tanggal',
-                  icon: Icons.event,
-                  suffixIcon: const Icon(Icons.calendar_month),
-                ),
-                validator: (_) => validateStartDate(_startedAt),
-              ),
-              const SizedBox(height: 8.0),
-
               // === Status "Masih berlangsung" (ended_at = null) ===
               SwitchListTile(
-                key: ValueKey('ongoing-$_resetCount'),
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Masih berlangsung'),
                 subtitle: const Text('Tanggal selesai tidak perlu diisi'),
@@ -345,7 +372,11 @@ class _EducationFormPageState extends State<EducationFormPage> {
                 ),
                 validator: (_) => validateEndDate(
                   _endedAt,
-                  startedAt: _startedAt,
+                  startedAt: DateTime.utc(
+                    _today.year,
+                    _today.month,
+                    _today.day,
+                  ),
                   isOngoing: _isOngoing,
                 ),
               ),
@@ -358,8 +389,14 @@ class _EducationFormPageState extends State<EducationFormPage> {
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 14.0),
                 ),
-                onPressed: _submit,
-                icon: const Icon(Icons.save),
+                onPressed: _isSubmitting ? null : _submit,
+                icon: _isSubmitting
+                    ? const SizedBox(
+                        height: 18,
+                        width: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.save),
                 label: const Text('Simpan'),
               ),
             ],

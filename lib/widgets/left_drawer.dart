@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:myportofolio_mobile/screens/education_form.dart';
+import 'package:myportofolio_mobile/screens/education_list_screen.dart';
 import 'package:myportofolio_mobile/screens/login_screen.dart';
 import 'package:myportofolio_mobile/screens/menu.dart';
 import 'package:myportofolio_mobile/screens/project_form.dart';
@@ -11,8 +12,9 @@ import 'package:provider/provider.dart';
 /// Drawer navigasi yang muncul dari sisi kiri layar.
 ///
 /// Berisi header aplikasi serta menu untuk berpindah ke halaman utama,
-/// daftar proyek, form tambah proyek (dilindungi login), dan form tambah
-/// edukasi, ditambah opsi Login atau Logout sesuai status sesi. Navigasi
+/// daftar proyek, form tambah proyek, daftar edukasi, dan form tambah
+/// edukasi (kedua form dilindungi login), ditambah opsi Login atau Logout
+/// sesuai status sesi. Navigasi
 /// halaman memakai [Navigator.pushReplacement] agar halaman lama diganti dan
 /// tumpukan (stack) halaman tidak terus bertambah.
 class LeftDrawer extends StatelessWidget {
@@ -107,10 +109,20 @@ class LeftDrawer extends StatelessWidget {
             },
           ),
           ListTile(
+            leading: const Icon(Icons.menu_book_outlined),
+            title: const Text('Education'),
+            // Navigasi ke daftar edukasi dari API (publik)
+            onTap: () => _replaceWith(context, const EducationListScreen()),
+          ),
+          ListTile(
             leading: const Icon(Icons.school_outlined),
             title: const Text('Add Education'),
-            // Navigasi ke halaman tambah edukasi
-            onTap: () => _replaceWith(context, const EducationFormPage()),
+            // Form tambah edukasi hanya bisa dibuka setelah login.
+            onTap: () async {
+              if (!await ensureLoggedIn(context)) return;
+              if (!context.mounted) return;
+              _replaceWith(context, const EducationFormPage());
+            },
           ),
           const Divider(),
           if (isLoggedIn)
