@@ -16,19 +16,28 @@ const validToken = 'valid-token';
 class FakeBackend {
   FakeBackend({
     List<Map<String, dynamic>>? projects,
+    List<Map<String, dynamic>>? educations,
     this.listStatus = 200,
     this.createStatus = 201,
+    this.deleteStatus = 204,
     this.password = 'secret',
-  }) : projects = projects ?? [];
+  }) : projects = projects ?? [],
+       educations = educations ?? [];
 
   /// Data proyek yang dikembalikan oleh `GET /api/v1/projects/`.
   final List<Map<String, dynamic>> projects;
 
-  /// Status untuk `GET /api/v1/projects/` (ubah untuk mensimulasikan error).
+  /// Data edukasi yang dikembalikan oleh `GET /api/v1/education/`.
+  final List<Map<String, dynamic>> educations;
+
+  /// Status untuk endpoint GET daftar (ubah untuk mensimulasikan error).
   int listStatus;
 
-  /// Status untuk `POST /api/v1/projects/` jika token valid.
+  /// Status untuk endpoint POST jika token valid.
   int createStatus;
+
+  /// Status untuk `DELETE /api/v1/education/<id>/` jika token valid.
+  int deleteStatus;
 
   /// Password yang diterima oleh endpoint token.
   final String password;
@@ -56,6 +65,31 @@ class FakeBackend {
       final created = {'id': 'new-id', ...body};
       projects.add(created);
       return http.Response(jsonEncode(created), 201);
+    }
+    if (path == '/api/v1/education/' && request.method == 'GET') {
+      return http.Response(jsonEncode(educations), listStatus);
+    }
+    if (path == '/api/v1/education/' && request.method == 'POST') {
+      if (!authorized) return http.Response('{"detail":"Invalid token."}', 401);
+      if (createStatus != 201) return http.Response('{}', createStatus);
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      final created = {
+        'id': 'edu-${educations.length + 1}',
+        ...body,
+        // Seperti auto_now_add di Django: started_at diisi oleh server.
+        'started_at': '2026-01-15T03:00:00Z',
+        'star_count': 0,
+        'starred_by_names': '',
+      };
+      educations.add(created);
+      return http.Response(jsonEncode(created), 201);
+    }
+    if (path.startsWith('/api/v1/education/') && request.method == 'DELETE') {
+      if (!authorized) return http.Response('{"detail":"Invalid token."}', 401);
+      if (deleteStatus != 204) return http.Response('{}', deleteStatus);
+      final id = path.split('/')[4];
+      educations.removeWhere((item) => item['id'] == id);
+      return http.Response('', 204);
     }
     if (path == '/api/v1/auth/token/' && request.method == 'POST') {
       final body = jsonDecode(request.body) as Map<String, dynamic>;
@@ -105,5 +139,28 @@ Map<String, dynamic> sampleProject({
     'star_count': 0,
     'is_starred': false,
     'starred_by_names': '',
+  };
+}
+
+/// Contoh data edukasi dalam format JSON dari Django.
+Map<String, dynamic> sampleEducation({
+  String id = 'e1',
+  String title = 'Universitas Indonesia',
+  String? endedAt = '2028-08-31T00:00:00Z',
+  String? thumbnail,
+}) {
+  return {
+    'id': id,
+    'title': title,
+    'description': 'S1 Ilmu Komputer',
+    'category': 'university',
+    'category_display': 'University',
+    'thumbnail': thumbnail,
+    'started_at': '2024-08-19T00:00:00Z',
+    'ended_at': endedAt,
+    'is_ongoing': endedAt == null,
+    'star_count': 2,
+    'is_starred': false,
+    'starred_by_names': 'alice, bob',
   };
 }

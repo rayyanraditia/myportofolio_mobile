@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:myportofolio_mobile/screens/education_form.dart';
+import 'package:myportofolio_mobile/screens/education_list_screen.dart';
 import 'package:myportofolio_mobile/screens/login_screen.dart';
 import 'package:myportofolio_mobile/screens/project_form.dart';
 import 'package:myportofolio_mobile/screens/project_list_screen.dart';
@@ -58,12 +59,25 @@ void main() {
     expect(find.byType(ProjectFormPage), findsNothing);
   });
 
-  testWidgets('Tambah Edukasi tetap bisa dibuka tanpa login', (tester) async {
+  testWidgets('Tambah Edukasi meminta login jika belum login', (tester) async {
     await tester.pumpWidget(buildTestApp(FakeBackend()));
 
     await tester.tap(find.text('Tambah Edukasi'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(EducationFormPage), findsOneWidget);
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(find.byType(EducationFormPage), findsNothing);
+  });
+
+  testWidgets('Lihat Edukasi membuka daftar edukasi tanpa login', (
+    tester,
+  ) async {
+    await tester.pumpWidget(buildTestApp(FakeBackend()));
+
+    await tester.tap(find.text('Lihat Edukasi'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(EducationListScreen), findsOneWidget);
+    expect(find.byType(LoginScreen), findsNothing);
   });
 }
